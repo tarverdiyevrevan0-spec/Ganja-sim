@@ -1,0 +1,18 @@
+{
+  "stamp": "2026-12-28T15:51:34Z",
+  "features": {
+    "buildings": 5765,
+    "roads": 5765,
+    "areas": 874,
+    "waterways": 5,
+    "railways": 146,
+    "aeroways": 38
+  },
+  "nodes": {
+    "traffic_signals": 21,
+    "tree": 7,
+    "crossing": 61,
+    "bus_stop": 80,
+    "drinking_water": 1
+  }
+}
