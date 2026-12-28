@@ -165,6 +165,15 @@ export interface CityManifest {
   originLon: number;
   originElevation: number;
   chunkSize: number;
+  /** Present when a prepared satellite ground mosaic is bundled (see scripts/fetch-satellite.py). */
+  satellite?: {
+    source: string;
+    credit: string;
+    licence: string;
+    licenceUrl: string;
+    acquired: string;
+    note: string;
+  };
   bounds: {
     minLat: number;
     maxLat: number;

@@ -30,6 +30,9 @@ engine = new CityEngine(viewport, {
 
 void engine.init();
 
+// Read-only handle for automated visual tests and the browser console.
+(window as unknown as { __ganja?: CityEngine }).__ganja = engine;
+
 window.addEventListener('beforeunload', () => {
   engine.dispose();
 });

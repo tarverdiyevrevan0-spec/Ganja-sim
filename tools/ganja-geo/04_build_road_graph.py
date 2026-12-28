@@ -22,30 +22,16 @@ CLASS = {"trunk": (2, 3.5, 90, 85, 6), "primary": (2, 3.5, URBAN, 55, 5), "secon
 MAX_GRADE = {6: .08, 5: .08, 4: .10, 3: .10}
 CLOSED = {"no", "private"}
 
-import os
-if os.getenv('GANJA_GAME_GRID'):
-    from pathlib import Path
-    game=Path(os.environ['GANJA_GAME_GRID'])
-    PROJ="Ganja linear WGS84 lon0=46.3606 lat0=40.6828 east,north metres"
-    def fwd(lon,lat):return (np.asarray(lon)-46.3606)*84537.242436,(np.asarray(lat)-40.6828)*111047.781759
-    def chunk_of(x,y):return math.floor(x/500),math.floor(-y/500)
-    def to_local(g):return shapely.transform(g,lambda a:np.column_stack(fwd(a[:,0],a[:,1])))
-    def polygon(r):return shapely.Polygon(list(zip(r[::2],[-v for v in r[1::2]])))
-    b=json.loads((game/'boundary.json').read_text())
-    bd=shapely.union_all([polygon(r) for r in b['outerRingsXZ']])
-    for r in b['innerRingsXZ']:bd=bd.difference(polygon(r))
-    grid=json.loads((game/'elevation.json').read_text())
-    DTM=np.asarray(grid['heights'],float).reshape(grid['rows'],grid['cols'])
-    def height(x,y):
-        return map_coordinates(DTM,[(-np.asarray(y)-grid['minZ'])*(grid['rows']-1)/(grid['maxZ']-grid['minZ']),(np.asarray(x)-grid['minX'])*(grid['cols']-1)/(grid['maxX']-grid['minX'])],order=1,mode="nearest")
-else:
-    bd=boundary()
-    with rasterio.open(OUT / "dtm.tif") as d:
-        DTM, DT = d.read(1), ~d.transform
-    def height(x,y):
-        c,r=DT*(np.asarray(x),np.asarray(y))
-        return map_coordinates(DTM,[r-.5,c-.5],order=1,mode="nearest")
+bd = boundary()
 shapely.prepare(bd)
+with rasterio.open(OUT / "dtm.tif") as d:
+    DTM, DT = d.read(1), ~d.transform
+
+
+def height(x, y):
+    c, r = DT * (np.asarray(x), np.asarray(y))
+    return map_coordinates(DTM, [r - .5, c - .5], order=1, mode="nearest")
+
 
 def number(v):
     m = re.match(r"\s*(\d+(?:\.\d+)?)", v or "")
@@ -173,7 +159,6 @@ for w, ns in pieces:
     t = w["tags"]
     cls, ow, f, b, lsrc, limit, ssrc = describe(t)
     _, width, _, free, prio = CLASS[cls]
-    if "width" in w: width=min(width,w["width"]/max(1,f+b))
     prio -= .5 * t["highway"].endswith("_link")
     ring = t.get("junction") in ("roundabout", "circular")
     line, steep = profile(ns, prio, t.get("bridge", "no") != "no")

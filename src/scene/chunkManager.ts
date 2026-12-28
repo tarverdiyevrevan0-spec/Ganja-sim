@@ -8,7 +8,7 @@ import {
   type SharedChunkMaterials,
   buildChunkMesh,
 } from './geometryBuilder';
-import {createRoadTexture} from "./textures";
+import {createFacadeTexture, createRoofTexture, createRoadTexture} from "./textures";
 
 export interface ChunkStats {
   loadedChunks: number;
@@ -49,41 +49,52 @@ export class ChunkManager {
 
     const leafMat=new THREE.MeshStandardMaterial()
     const roadTex = createRoadTexture();
+    roadTex.anisotropy = 8;
+    // Facade and roof textures were authored for these UVs but never bound: walls were flat colour.
+    const facadeTex = createFacadeTexture();
+    facadeTex.anisotropy = 8;
+    const roofTex = createRoofTexture();
+    roofTex.anisotropy = 4;
 
     this.materials = {
       wallMat: new THREE.MeshStandardMaterial({
-        map: null,
+        map: facadeTex,
         vertexColors: true,
-        roughness: 0.86,
-        metalness: 0.04,
+        roughness: 0.82,
+        metalness: 0.0,
+        envMapIntensity: 0.38,
       }),
       roofMat: new THREE.MeshStandardMaterial({
-        map: null,
+        map: roofTex,
         vertexColors: true,
-        roughness: 0.92,
-        metalness: 0.03,
+        roughness: 0.88,
+        metalness: 0.02,
+        envMapIntensity: 0.5,
       }),
       roadMat: new THREE.MeshStandardMaterial({
         map: roadTex,
         vertexColors: true,
-        roughness: 0.9,
-        metalness: 0.02,
+        roughness: 0.84,
+        metalness: 0.0,
+        envMapIntensity: 0.42,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
       }),
       areaMat: new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: 0.96,
+        roughness: 0.94,
         metalness: 0.0,
+        envMapIntensity: 0.25,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       }),
       waterMat: new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: 0.18,
-        metalness: 0.25,
+        roughness: 0.12,
+        metalness: 0.3,
+        envMapIntensity: 1.35,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
@@ -96,6 +107,8 @@ export class ChunkManager {
       foliageMat:leafMat,
       dispose() {
         roadTex.dispose();
+        facadeTex.dispose();
+        roofTex.dispose();
         this.wallMat.dispose();
         this.roofMat.dispose();
         this.roadMat.dispose();

@@ -36,11 +36,11 @@ export function buildLandmarkModels(
   const redBrick = trackMat(new THREE.MeshStandardMaterial({ color: '#b46b50', roughness: 0.85 }));
   const warmStone = trackMat(new THREE.MeshStandardMaterial({ color: '#dfd2bc', roughness: 0.82 }));
   const darkBrick = trackMat(new THREE.MeshStandardMaterial({ color: '#864835', roughness: 0.88 }));
-  const tealDome = trackMat(new THREE.MeshStandardMaterial({ color: '#397b77', roughness: 0.38, metalness: 0.25 }));
-  const goldAccent = trackMat(new THREE.MeshStandardMaterial({ color: '#d7a94e', roughness: 0.28, metalness: 0.72 }));
-  const copperRoof = trackMat(new THREE.MeshStandardMaterial({ color: '#5b7268', roughness: 0.48, metalness: 0.35 }));
+  const tealDome = trackMat(new THREE.MeshStandardMaterial({ color: '#397b77', roughness: 0.34, metalness: 0.3, envMapIntensity: 1.25 }));
+  const goldAccent = trackMat(new THREE.MeshStandardMaterial({ color: '#d7a94e', roughness: 0.24, metalness: 0.8, envMapIntensity: 1.5 }));
+  const copperRoof = trackMat(new THREE.MeshStandardMaterial({ color: '#5b7268', roughness: 0.44, metalness: 0.4, envMapIntensity: 1.15 }));
   const nizamiGranite = trackMat(new THREE.MeshStandardMaterial({ color: '#9c453c', roughness: 0.62, metalness: 0.08 }));
-  const darkGlass = trackMat(new THREE.MeshStandardMaterial({ color: '#3b4e5c', roughness: 0.22, metalness: 0.5 }));
+  const darkGlass = trackMat(new THREE.MeshStandardMaterial({ color: '#3b4e5c', roughness: 0.16, metalness: 0.55, envMapIntensity: 1.5 }));
 
   const addMesh = (
     parent: THREE.Group,

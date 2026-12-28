@@ -2,16 +2,23 @@ import * as THREE from 'three';
 import type { ElevationGridData } from '../geo/types';
 import { createGroundTexture } from './textures';
 import type { TerrainSystem } from './terrain';
+import type { GeoProjection } from '../geo/projection';
+import { applySatelliteUV, type SatelliteGround } from './imagery';
 
 /** Grid vertices and triangle orientation match ElevationSampler's preview mode.
  * Meshes share edge heights and normals; tile-level culling reduces visible work.
  */
-export function createPreviewTerrain(data: ElevationGridData): TerrainSystem {
+export function createPreviewTerrain(data: ElevationGridData, projection: GeoProjection, satellite: SatelliteGround | null = null): TerrainSystem {
   const group = new THREE.Group();
   group.name = 'terrain-preview';
-  const texture = createGroundTexture();
-  texture.repeat.set(160, 130);
-  const material = new THREE.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 0.96 });
+  const texture = satellite ? null : createGroundTexture();
+  if (texture) texture.repeat.set(160, 130);
+  const material = new THREE.MeshStandardMaterial({
+    map: satellite ? satellite.texture : texture,
+    vertexColors: !satellite,
+    roughness: 0.97,
+    envMapIntensity: 0.35,
+  });
   const meshes: THREE.Mesh[] = [];
   const dx = (data.maxX - data.minX) / (data.cols - 1);
   const dz = (data.maxZ - data.minZ) / (data.rows - 1);
@@ -58,6 +65,7 @@ export function createPreviewTerrain(data: ElevationGridData): TerrainSystem {
       geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3));
       geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
       geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      if (satellite) applySatelliteUV(geometry, satellite, projection, ox, oz);
       geometry.setIndex(new THREE.BufferAttribute(indices,1));
       geometry.computeBoundingSphere();
       const mesh=new THREE.Mesh(geometry,material);
@@ -67,5 +75,5 @@ export function createPreviewTerrain(data: ElevationGridData): TerrainSystem {
       meshes.push(mesh);
     }
   }
-  return { group, groundMesh: meshes[0], dispose() { for(const mesh of meshes) mesh.geometry.dispose(); material.dispose();texture.dispose(); } };
+  return { group, groundMesh: meshes[0], dispose() { for(const mesh of meshes) mesh.geometry.dispose(); material.dispose();texture?.dispose(); } };
 }

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export GANJA_OUT="${GANJA_OUT:-out}"
-[ -f "${GANJA_DATA:-data}/buildings.json" ] || python3 01_fetch.py
+[ -f "${GANJA_DATA:-data}/buildings.json" ] || python3 01_fetch.py --gba
 python3 test_reconcile.py
 python3 03_build_dtm.py > /dev/null
 python3 04_build_road_graph.py > /dev/null

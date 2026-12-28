@@ -152,8 +152,8 @@ export class HudUI {
       <div class="ctrl-row">
         <div class="ctrl-label"><span>Terrain dataset</span><span>Reloads view</span></div>
         <div class="seg">
-          <button class="btn" id="terrain-original">Original</button>
-          <button class="btn" id="terrain-preview">30 m preview</button>
+          <button class="btn" id="terrain-original">SRTM 90 m</button>
+          <button class="btn" id="terrain-preview">GLO-30 30 m</button>
         </div>
       </div>
       <label class="toggle-row">
@@ -199,16 +199,18 @@ export class HudUI {
 
     window.setInterval(()=>{if(!document.hidden && this.panelEl.querySelector<HTMLInputElement>("#sync")?.checked)refresh.click()},600000)
     this.panelEl.querySelector<HTMLButtonElement>('#east')!.onclick=()=>actions.onMinimapNavigate(7750,1750);
-    const previewOn = new URLSearchParams(window.location.search).get('terrain') === 'preview';
+    // GLO-30 terrain is the default; the SRTM grid stays available through ?terrain=original.
+    const originalOn = new URLSearchParams(window.location.search).get('terrain') === 'original';
+    const previewOn = !originalOn;
     const original = this.panelEl.querySelector<HTMLButtonElement>('#terrain-original')!;
     const preview = this.panelEl.querySelector<HTMLButtonElement>('#terrain-preview')!;
-    original.classList.toggle('active', !previewOn);
+    original.classList.toggle('active', originalOn);
     preview.classList.toggle('active', previewOn);
     const switchTerrain = (usePreview: boolean) => {
       if (usePreview === previewOn) return;
       const url = new URL(window.location.href);
-      if (usePreview) url.searchParams.set('terrain', 'preview');
-      else url.searchParams.delete('terrain');
+      if (usePreview) url.searchParams.delete('terrain');
+      else url.searchParams.set('terrain', 'original');
       window.location.assign(url.toString());
     };
     original.onclick = () => switchTerrain(false);
@@ -289,16 +291,25 @@ export class HudUI {
       <strong>${manifest.stats.totalParks}</strong> parks ·
       <strong>${manifest.stats.totalAeroways}</strong> aeroway ·
       <strong>${manifest.stats.totalLandmarks}</strong> landmarks<br/>
-      Heights: <strong>${pctReal}%</strong> OSM tags, ${100 - pctReal}% footprint only<br/>
+      Heights: <strong>${pctReal}%</strong> from OSM tags, ${100 - pctReal}% <em>estimated</em><br/>
       Terrain: ${
         manifest.elevation.isReal
           ? `<strong>${manifest.elevation.source.includes('preview') ? 'GLO-30 preview' : 'SRTM DEM'}</strong> (${Math.round(manifest.elevation.minElevation)}–${Math.round(manifest.elevation.maxElevation)}m)`
           : 'Flat fallback'
-      }
+      }${
+        manifest.satellite
+          ? `<br/>Ground imagery: <strong>Sentinel-2 cloudless ${manifest.satellite.acquired}</strong> (EOX, CC BY 4.0) · historic composite, not live`
+          : ''
+      }<br/><span style="opacity:.72">Buildings &amp; roads: OSM snapshot ${this.stamp}. Unmapped areas are left empty — nothing is generated.</span>
     `;
 
     if (manifest.elevation.isReal) {
-      this.attribEl.innerHTML = `Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · ${manifest.elevation.attribution}`;
+      const sat = manifest.satellite;
+      this.attribEl.innerHTML = `Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> (ODbL) · ${manifest.elevation.attribution}${
+        sat
+          ? ` · Imagery: ${sat.credit}, ${sat.source} (<a href="${sat.licenceUrl}" target="_blank" rel="noopener noreferrer">${sat.licence.replace(' International', '')}</a>)`
+          : ''
+      }`;
     }
 
     setTimeout(() => {

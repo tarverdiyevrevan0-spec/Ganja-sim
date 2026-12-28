@@ -1,0 +1,24 @@
+{
+ "schema": "ganja.satellite/1",
+ "file": "ganja-s2cloudless-2017.jpg",
+ "zoom": 14,
+ "crs": "EPSG:3857",
+ "west": 46.22042509414154,
+ "east": 46.53981095559119,
+ "north": 40.78028056042696,
+ "south": 40.577665076860534,
+ "mercator": [
+  0.6283900697059488,
+  0.3757333788549939,
+  0.6292772526544199,
+  0.37647552166358433
+ ],
+ "width": 3721,
+ "height": 3113,
+ "acquired": "2017",
+ "source": "EOX Sentinel-2 cloudless (s2cloudless-2017_3857), EOX IT Services GmbH",
+ "credit": "Contains modified Copernicus Sentinel data 2017",
+ "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+ "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+ "note": "Historic cloudless composite, not a live image. Classified and colour-adjusted by EOX."
+}

@@ -15,6 +15,7 @@ import { CameraController, type CameraMode } from './cameraController';
 import { ChunkManager } from './chunkManager';
 import { createSkySystem, type SkySystem } from './sky';
 import { createTerrain, type TerrainSystem } from './terrain';
+import { loadSatelliteGround, type SatelliteGround } from './imagery';
 
 export type QualityPreset = 'low' | 'balanced' | 'high';
 
@@ -61,6 +62,13 @@ export class CityEngine {
   private elevation!: ElevationSampler;
   private manifest!: CityManifest;
   private boundary: BoundaryData | null = null;
+  private satellite: SatelliteGround | null = null;
+  private shadowEpoch = -1;
+  private shadowChunks = -1;
+  private envBuiltAt = 0;
+  private dprScale = 1;
+  private frameAvg = 16;
+  private adaptAt = 0;
 
   private selectionHighlight: THREE.LineSegments | null = null;
   private readonly raycaster = new THREE.Raycaster();
@@ -90,11 +98,13 @@ export class CityEngine {
 
   async init(): Promise<void> {
     try {
-      const preview = new URLSearchParams(window.location.search).get('terrain') === 'preview';
-      const [manifestRes, elevRes, boundaryRes] = await Promise.all([
+      // Copernicus GLO-30 (30 m, cleaned) is the default ground; ?terrain=original keeps the older SRTM grid.
+      const wantsOriginal = new URLSearchParams(window.location.search).get('terrain') === 'original';
+      const [manifestRes, elevRes, boundaryRes, previewRes] = await Promise.all([
         fetch('./data/manifest.json'),
-        fetch(preview ? './data/elevation-preview.json' : './data/elevation.json').catch(() => null),
+        fetch('./data/elevation.json').catch(() => null),
         fetch('./data/boundary.json').catch(() => null),
+        wantsOriginal ? Promise.resolve(null) : fetch('./data/elevation-preview.json').catch(() => null),
       ]);
 
       if (!manifestRes.ok) {
@@ -102,12 +112,11 @@ export class CityEngine {
       }
 
       this.manifest = (await manifestRes.json()) as CityManifest;
-      const elevData =
-        elevRes && elevRes.ok ? ((await elevRes.json()) as ElevationGridData) : null;
-      if (preview) {
-        if (!isValidElevationGrid(elevData) || !elevData.preview) {
-          throw new Error('High-resolution terrain preview missing or invalid. Open without ?terrain=preview to use the original SRTM terrain.');
-        }
+      let elevData = elevRes && elevRes.ok ? ((await elevRes.json()) as ElevationGridData) : null;
+      const previewData =
+        previewRes && previewRes.ok ? ((await previewRes.json()) as ElevationGridData) : null;
+      if (previewData && previewData.preview && isValidElevationGrid(previewData)) {
+        elevData = previewData;
         this.manifest.elevation = {
           available: true, isReal: true, source: elevData.source, attribution: elevData.attribution,
           baseElevation: elevData.baseElevation, minElevation: elevData.minElevation, maxElevation: elevData.maxElevation,
@@ -119,6 +128,11 @@ export class CityEngine {
 
       this.projection = createProjection(this.manifest.originLat, this.manifest.originLon);
       this.elevation = new ElevationSampler(elevData);
+      this.satellite = await loadSatelliteGround().catch(() => null);
+      if (this.satellite) {
+        const m = this.satellite.meta;
+        this.manifest.satellite = { source: m.source, credit: m.credit, licence: m.licence, licenceUrl: m.licenceUrl, acquired: m.acquired, note: m.note };
+      }
 
       const options=new URLSearchParams(location.search);
       if(options.get('district')==='east')this.initialFocus={x:7750,z:1750};
@@ -128,6 +142,9 @@ export class CityEngine {
 
       this.camCtrl.setViewImmediate(this.initialFocus.x, this.initialFocus.z, ...(options.get("district")==="east" ? [540,32,34] : [350,36,47]));
       this.sky.update(this.timeOfDay, this.camCtrl.getFocusPoint());
+      this.sky.buildEnvironment(this.renderer);
+      this.renderer.shadowMap.needsUpdate = true;
+      this.envBuiltAt = performance.now();
 
       // Pre-schedule initial ring around starting vista immediately
       this.chunks.update(this.initialFocus.x, this.initialFocus.z, 3);
@@ -206,6 +223,9 @@ export class CityEngine {
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // The sun, its shadow centre and the loaded chunks change far less often than the camera moves.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
     this.container.appendChild(this.renderer.domElement);
@@ -220,7 +240,7 @@ export class CityEngine {
     this.camera = new THREE.PerspectiveCamera(48, aspect, 1.0, 58000);
 
     this.sky = createSkySystem(this.scene);
-    this.terrain = createTerrain(this.elevation);
+    this.terrain = createTerrain(this.elevation, this.projection, this.satellite);
     this.scene.add(this.terrain.group);
 
     this.chunks = new ChunkManager(this.manifest, this.elevation);
@@ -342,6 +362,7 @@ export class CityEngine {
 
   setTimeOfDay(hours: number): void {
     this.timeOfDay = Math.max(5.5, Math.min(19.5, hours));
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   setCameraMode(mode: CameraMode): void {
@@ -395,6 +416,15 @@ export class CityEngine {
       this.chunks.setQuality(5, true);
       if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = 0.0002;
     }
+    this.dprScale = 1;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.handleResize();
+  }
+
+  /** Scales render resolution only; the pixel cap per quality preset is never exceeded. */
+  private applyDprScale(): void {
+    const cap = this.quality === 'low' ? 1 : this.quality === 'balanced' ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap) * this.dprScale);
     this.handleResize();
   }
 
@@ -419,7 +449,26 @@ export class CityEngine {
     this.chunks.update(focus.x, focus.z, maxBuilds);
 
     this.sky.update(this.timeOfDay, focus);
+    if (this.sky.environmentStale() && this.quality !== 'low' && now - this.envBuiltAt > 350) {
+      this.sky.buildEnvironment(this.renderer);
+      this.envBuiltAt = now;
+    }
+    const chunkStats = this.chunks.getStats();
+    const epoch = this.sky.shadowEpoch();
+    if (epoch !== this.shadowEpoch || chunkStats.loadedChunks !== this.shadowChunks) {
+      this.shadowEpoch = epoch;
+      this.shadowChunks = chunkStats.loadedChunks;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.render(this.scene, this.camera);
+
+    // Adaptive resolution: give up pixels before giving up 60 fps. Skipped under automation
+    // so screenshots and benchmarks stay comparable.
+    this.frameAvg = this.frameAvg * 0.92 + elapsed * 8000 * 0.08;
+    if (!navigator.webdriver && this.quality !== 'low' && now > this.adaptAt && now > 6000) {
+      if (this.frameAvg > 20.8 && this.dprScale > 0.72) { this.dprScale = Math.max(0.72, this.dprScale - 0.12); this.applyDprScale(); this.adaptAt = now + 2500; }
+      else if (this.frameAvg < 17.2 && this.dprScale < 1) { this.dprScale = Math.min(1, this.dprScale + 0.06); this.applyDprScale(); this.adaptAt = now + 4000; }
+    }
     this.showPins()
 
     // FPS tracking
@@ -433,7 +482,7 @@ export class CityEngine {
 
     if (now - this.lastTelemetryTime > 160) {
       this.lastTelemetryTime = now;
-      const cStats = this.chunks.getStats();
+      const cStats = chunkStats;
       const [lat, lon] = this.projection.xzToLatLon(focus.x, focus.z);
       const groundASL = this.elevation.sampleASL(focus.x, focus.z);
       const camGroundY = this.elevation.sampleLocalY(this.camera.position.x, this.camera.position.z);

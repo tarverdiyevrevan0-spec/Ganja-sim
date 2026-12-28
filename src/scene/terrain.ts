@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ElevationSampler } from '../geo/elevation';
 import { createGroundTexture } from './textures';
 import { createPreviewTerrain } from './previewTerrain';
+import type { GeoProjection } from '../geo/projection';
+import { applySatelliteUV, type SatelliteGround } from './imagery';
 
 export interface TerrainSystem {
   group: THREE.Group;
@@ -10,12 +12,12 @@ export interface TerrainSystem {
 }
 
 /**
- * Builds the continuous ground terrain mesh sampled from real SRTM DEM
+ * Builds the continuous ground terrain mesh sampled from real DEM
  * elevation data covering the ENTIRE 181.81 km² Ganja City administrative area
  * plus surrounding foothills margin and seamless horizon skirt.
  */
-export function createTerrain(elevation: ElevationSampler): TerrainSystem {
-  if (elevation.previewGrid) return createPreviewTerrain(elevation.previewGrid);
+export function createTerrain(elevation: ElevationSampler, projection: GeoProjection, satellite: SatelliteGround | null = null): TerrainSystem {
+  if (elevation.previewGrid) return createPreviewTerrain(elevation.previewGrid, projection, satellite);
   const group = new THREE.Group();
   group.name = 'terrain';
 
@@ -63,13 +65,16 @@ export function createTerrain(elevation: ElevationSampler): TerrainSystem {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  const groundTex = createGroundTexture();
-  groundTex.repeat.set(160, 130);
+  // Real ground imagery when the prepared mosaic is available, otherwise the procedural texture.
+  const groundTex = satellite ? null : createGroundTexture();
+  if (groundTex) groundTex.repeat.set(160, 130);
+  if (satellite) applySatelliteUV(geo, satellite, projection);
   const mat = new THREE.MeshStandardMaterial({
-    map: groundTex,
-    vertexColors: true,
-    roughness: 0.96,
+    map: satellite ? satellite.texture : groundTex,
+    vertexColors: !satellite,
+    roughness: 0.97,
     metalness: 0.0,
+    envMapIntensity: 0.35,
   });
 
   const groundMesh = new THREE.Mesh(geo, mat);
@@ -96,7 +101,7 @@ export function createTerrain(elevation: ElevationSampler): TerrainSystem {
   }
   skirtGeo.computeVertexNormals();
   const skirtMat = new THREE.MeshStandardMaterial({
-    color: '#c2b9a4',
+    color: satellite ? '#a79d86' : '#c2b9a4',
     roughness: 1.0,
     metalness: 0.0,
   });
@@ -110,7 +115,7 @@ export function createTerrain(elevation: ElevationSampler): TerrainSystem {
     dispose() {
       geo.dispose();
       mat.dispose();
-      groundTex.dispose();
+      groundTex?.dispose();
       skirtGeo.dispose();
       skirtMat.dispose();
     },
